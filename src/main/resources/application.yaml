@@ -1,8 +1,24 @@
 spring:
   application:
     name: parking-lot-management
+  datasource:
+    url: jdbc:h2:mem:mydb
+    username: sa
+    password: password
+    driverClassName: org.h2.Driver
+  jpa:
+    database-platform: org.hibernate.dialect.H2Dialect
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+  h2:
+    console:
+      enabled: true
+  flyway:
+    enabled: false
+    location: classpath:db/migration
 
 app:
   jwt:
-    secret:
-    access-expiry:
+    secret: "179cc8a5e486ba5f082f986a75a5d14ecced973f0dd689a95dca1ff1aaa878da"
+    access-expiry: 900
