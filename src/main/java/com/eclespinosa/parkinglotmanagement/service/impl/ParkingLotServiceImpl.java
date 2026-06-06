@@ -6,6 +6,7 @@ import com.eclespinosa.parkinglotmanagement.entity.ParkingLot;
 import com.eclespinosa.parkinglotmanagement.entity.Vehicle;
 import com.eclespinosa.parkinglotmanagement.exception.EntityNotFoundException;
 import com.eclespinosa.parkinglotmanagement.exception.LotIdAlreadyExistsException;
+import com.eclespinosa.parkinglotmanagement.mapper.ParkingLotMapper;
 import com.eclespinosa.parkinglotmanagement.repository.ParkingLogRepository;
 import com.eclespinosa.parkinglotmanagement.repository.ParkingLotRepository;
 import com.eclespinosa.parkinglotmanagement.repository.VehicleRepository;
@@ -42,10 +43,10 @@ public class ParkingLotServiceImpl implements ParkingLotService {
     @Override
     public ResponseDto registerParkingLot(ParkingLotRequestDto parkingLotRequestDto) {
         if (parkingLotRepository.existsById(parkingLotRequestDto.getLotId())) {
-            throw new LotIdAlreadyExistsException("LotId already exists.");
+            throw new LotIdAlreadyExistsException("Parking Lot with lotId: " + parkingLotRequestDto.getLotId() + " Already Registered.");
         }
 
-        ParkingLot parkingLot = ParkingLotDtoToParkingLot(parkingLotRequestDto);
+        ParkingLot parkingLot = ParkingLotMapper.ParkingLotDtoToParkingLot(parkingLotRequestDto);
         parkingLotRepository.save(parkingLot);
         return new ResponseDto("Parking Lot registered successfully.");
     }
@@ -72,8 +73,9 @@ public class ParkingLotServiceImpl implements ParkingLotService {
         vehicle.setParkingLot(parkingLot);
         parkingLot.setOccupiedSpaces(current + 1);
         parkingLogRepository.save(log);
+        parkingLotRepository.save(parkingLot);
         vehicleRepository.save(vehicle);
-        return new ResponseDto("Parking Log registered successfully.");
+        return new ResponseDto("Vehicle checked-in successfully.");
     }
 
     @Override
@@ -83,7 +85,7 @@ public class ParkingLotServiceImpl implements ParkingLotService {
                 .orElseThrow(() -> new EntityNotFoundException("Vehicle not found."));
         ParkingLot parkingLot = vehicle.getParkingLot();
         if (parkingLot == null) {
-            throw new EntityNotFoundException("Vehicle is not checked in.");
+            throw new EntityNotFoundException("Vehicle is not checked-in.");
         }
 
         ParkingLog log = parkingLogRepository.findByParkingLot_LotIdAndVehicle_LicensePlateAndCheckOutTimeIsNull(parkingLot.getLotId(), vehicle.getLicensePlate())
@@ -94,6 +96,7 @@ public class ParkingLotServiceImpl implements ParkingLotService {
         vehicle.setParkingLot(null);
         vehicleRepository.save(vehicle);
         parkingLotRepository.save(parkingLot);
+        parkingLogRepository.save(log);
 
         ParkingCost cost = calculateParkingCost(parkingLot, log.getCheckInTime(), log.getCheckOutTime());
         return CheckoutResponseDto.builder()
@@ -110,7 +113,7 @@ public class ParkingLotServiceImpl implements ParkingLotService {
         List<ParkingLotStatusDto> parkingLotStatus = parkingLots
                 .getContent()
                 .stream()
-                .map(this::mapper)
+                .map(ParkingLotMapper::parkingLotStatusDto)
                 .toList();
 
         return PageDto
@@ -128,7 +131,7 @@ public class ParkingLotServiceImpl implements ParkingLotService {
         ParkingLot parkingLot = parkingLotRepository.findById(parkingLotId).orElseThrow(
                 () -> new EntityNotFoundException("Parking Lot not found.")
         );
-        return mapper(parkingLot);
+        return ParkingLotMapper.parkingLotStatusDto(parkingLot);
     }
 
     @Override
@@ -150,7 +153,7 @@ public class ParkingLotServiceImpl implements ParkingLotService {
         return PageDto
                 .<VehicleDto>builder()
                 .content(vehicles)
-                .otherDetails(mapper(parkingLot))
+                .otherDetails(ParkingLotMapper.parkingLotStatusDto(parkingLot))
                 .page(vehiclesPage.getPageable().getPageNumber())
                 .size(vehiclesPage.getPageable().getPageSize())
                 .totalElements(vehiclesPage.getTotalElements())
@@ -172,31 +175,11 @@ public class ParkingLotServiceImpl implements ParkingLotService {
         parkingLogRepository.save(parkingLog);
     }
 
-    private ParkingLotStatusDto mapper(ParkingLot parkingLot) {
-        return ParkingLotStatusDto.builder()
-                .lotId(parkingLot.getLotId())
-                .location(parkingLot.getLocation())
-                .capacity(parkingLot.getCapacity())
-                .currentOccupancy(parkingLot.getOccupiedSpaces())
-                .available(parkingLot.getOccupiedSpaces() < parkingLot.getCapacity())
-                .build();
-    }
-
     private ParkingCost calculateParkingCost(ParkingLot parkingLot, Instant checkInTime, Instant checkOutTime) {
         Duration duration = Duration.between(checkInTime, checkOutTime);
         BigDecimal durationInMinutes = BigDecimal.valueOf(duration.toSeconds() / 60);
         BigDecimal totalCost = parkingLot.getCostPerMinute().multiply(durationInMinutes);
         return new ParkingCost(parkingLot.getCostPerMinute(), durationInMinutes, totalCost);
-    }
-
-    public static ParkingLot ParkingLotDtoToParkingLot(ParkingLotRequestDto dto) {
-        ParkingLot parkingLot = new ParkingLot();
-        parkingLot.setLotId(dto.getLotId());
-        parkingLot.setLocation(dto.getLocation());
-        parkingLot.setCapacity(dto.getCapacity());
-        parkingLot.setOccupiedSpaces(dto.getOccupiedSpaces());
-        parkingLot.setCostPerMinute(dto.getCostPerMinute());
-        return parkingLot;
     }
 
     private record ParkingCost(BigDecimal costPerMinute,
