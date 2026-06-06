@@ -1,16 +1,15 @@
 package com.eclespinosa.parkinglotmanagement.service;
 
 import com.eclespinosa.parkinglotmanagement.dto.*;
-import com.eclespinosa.parkinglotmanagement.entity.ParkingLot;
-import com.eclespinosa.parkinglotmanagement.entity.Vehicle;
+import com.eclespinosa.parkinglotmanagement.entity.ParkingLog;
 import org.springframework.data.domain.Pageable;
 
 public interface ParkingLotService {
     ResponseDto registerParkingLot(ParkingLotRequestDto parkingLot);
 
-    ResponseDto checkInVehicle(CheckInRequestDto checkInRequestDto);
+    ResponseDto checkInVehicle(CheckInOutRequestDto checkInOutRequestDto);
 
-    ResponseDto checkOutVehicle(CheckInRequestDto checkInRequestDto);
+    CheckoutResponseDto checkOutVehicle(CheckInOutRequestDto checkInOutRequestDto);
 
     PageDto<ParkingLotStatusDto> getParkingLotStatus(Pageable pageable);
 
@@ -18,5 +17,5 @@ public interface ParkingLotService {
 
     PageDto<VehicleDto> getParkedVehicles(String parkingLotId, Pageable pageable);
 
-    void autoCheckOut(ParkingLot parkingLot, Vehicle vehicle);
+    void autoCheckOut(ParkingLog parkingLog);
 }

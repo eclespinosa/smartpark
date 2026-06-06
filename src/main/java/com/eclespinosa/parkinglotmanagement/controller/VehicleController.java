@@ -3,6 +3,7 @@ package com.eclespinosa.parkinglotmanagement.controller;
 import com.eclespinosa.parkinglotmanagement.dto.ResponseDto;
 import com.eclespinosa.parkinglotmanagement.dto.VehicleRequestDto;
 import com.eclespinosa.parkinglotmanagement.service.VehicleService;
+import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -22,7 +23,7 @@ public class VehicleController {
     }
 
     @PostMapping("")
-    public ResponseEntity<ResponseDto> registerVehicle(@RequestBody VehicleRequestDto parkingLotRequestDto) {
+    public ResponseEntity<ResponseDto> registerVehicle(@Valid @RequestBody VehicleRequestDto parkingLotRequestDto) {
         return ResponseEntity
                 .status(HttpStatus.CREATED)
                 .body(vehicleService.registerVehicle(parkingLotRequestDto));

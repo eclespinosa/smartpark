@@ -4,6 +4,7 @@ import com.eclespinosa.parkinglotmanagement.dto.*;
 import com.eclespinosa.parkinglotmanagement.entity.ParkingLog;
 import com.eclespinosa.parkinglotmanagement.entity.ParkingLot;
 import com.eclespinosa.parkinglotmanagement.entity.Vehicle;
+import com.eclespinosa.parkinglotmanagement.exception.EntityNotFoundException;
 import com.eclespinosa.parkinglotmanagement.exception.LotIdAlreadyExistsException;
 import com.eclespinosa.parkinglotmanagement.repository.ParkingLogRepository;
 import com.eclespinosa.parkinglotmanagement.repository.ParkingLotRepository;
@@ -14,34 +15,25 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.scheduling.TaskScheduler;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ScheduledFuture;
 
 @Slf4j
 @Service
 public class ParkingLotServiceImpl implements ParkingLotService {
 
-    private final TaskScheduler taskScheduler;
     private final ParkingLotRepository parkingLotRepository;
     private final VehicleRepository vehicleRepository;
     private final ParkingLogRepository parkingLogRepository;
-    private final Map<String, ScheduledFuture<?>> scheduledAutoCheckOuts = new ConcurrentHashMap<>();
 
     @Autowired
-    public ParkingLotServiceImpl(TaskScheduler taskScheduler,
-                                 ParkingLotRepository parkingLotRepository,
+    public ParkingLotServiceImpl(ParkingLotRepository parkingLotRepository,
                                  VehicleRepository vehicleRepository,
                                  ParkingLogRepository parkingLogRepository) {
-        this.taskScheduler = taskScheduler;
         this.parkingLotRepository = parkingLotRepository;
         this.vehicleRepository = vehicleRepository;
         this.parkingLogRepository = parkingLogRepository;
@@ -60,19 +52,19 @@ public class ParkingLotServiceImpl implements ParkingLotService {
 
     @Override
     @Transactional
-    public ResponseDto checkInVehicle(CheckInRequestDto checkInRequestDto) {
-        ParkingLot parkingLot = parkingLotRepository.findById(checkInRequestDto.getParkingLotId())
-                .orElseThrow(() -> new RuntimeException("Parking Lot not found."));
-        Vehicle vehicle = vehicleRepository.findById(checkInRequestDto.getLicensePlate())
-                .orElseThrow(() -> new RuntimeException("Vehicle not found."));
+    public ResponseDto checkInVehicle(CheckInOutRequestDto checkInOutRequestDto) {
+        ParkingLot parkingLot = parkingLotRepository.findById(checkInOutRequestDto.getParkingLotId())
+                .orElseThrow(() -> new EntityNotFoundException("Parking Lot not found."));
+        Vehicle vehicle = vehicleRepository.findById(checkInOutRequestDto.getLicensePlate())
+                .orElseThrow(() -> new EntityNotFoundException("Vehicle not found."));
 
         if (vehicle.getParkingLot() != null) {
-            throw new RuntimeException("Vehicle is already checked in.");
+            throw new IllegalStateException("Vehicle is already checked in.");
         }
 
         Integer current = vehicleRepository.countParkedVehicles(parkingLot.getLotId());
         if (current >= parkingLot.getCapacity()) {
-            throw new RuntimeException("Vehicle capacity exceeded.");
+            throw new IllegalStateException("Vehicle capacity exceeded.");
         }
 
         Instant checkInTime = Instant.now();
@@ -81,34 +73,21 @@ public class ParkingLotServiceImpl implements ParkingLotService {
         parkingLot.setOccupiedSpaces(current + 1);
         parkingLogRepository.save(log);
         vehicleRepository.save(vehicle);
-
-        Instant runAt = checkInTime.plus(15, ChronoUnit.MINUTES);
-        String taskKey = parkingLot.getLotId() + "-" + vehicle.getLicensePlate();
-        ScheduledFuture<?> task = taskScheduler.schedule(
-                () -> {
-                    autoCheckOut(vehicle.getLicensePlate());
-                    scheduledAutoCheckOuts.remove(taskKey);
-                },
-                runAt
-        );
-        scheduledAutoCheckOuts.put(taskKey, task);
-
         return new ResponseDto("Parking Log registered successfully.");
     }
 
     @Override
     @Transactional
-    public ResponseDto checkOutVehicle(CheckInRequestDto checkInRequestDto) {
-        Vehicle vehicle = vehicleRepository.findById(checkInRequestDto.getLicensePlate())
-                .orElseThrow(() -> new RuntimeException("Vehicle not found."));
+    public CheckoutResponseDto checkOutVehicle(CheckInOutRequestDto checkInOutRequestDto) {
+        Vehicle vehicle = vehicleRepository.findById(checkInOutRequestDto.getLicensePlate())
+                .orElseThrow(() -> new EntityNotFoundException("Vehicle not found."));
         ParkingLot parkingLot = vehicle.getParkingLot();
         if (parkingLot == null) {
-            throw new RuntimeException("Vehicle is not checked in.");
+            throw new EntityNotFoundException("Vehicle is not checked in.");
         }
-        cancelAutoCheckOut(parkingLot.getLotId(), vehicle.getLicensePlate());
 
         ParkingLog log = parkingLogRepository.findByParkingLot_LotIdAndVehicle_LicensePlateAndCheckOutTimeIsNull(parkingLot.getLotId(), vehicle.getLicensePlate())
-                .orElseThrow(() -> new RuntimeException("Parking Log not found."));
+                .orElseThrow(() -> new EntityNotFoundException("Parking Log not found."));
         log.setCheckOutTime(Instant.now());
         Integer occupiedSpaces = Integer.max(parkingLot.getOccupiedSpaces() - 1, 0);
         parkingLot.setOccupiedSpaces(occupiedSpaces);
@@ -116,8 +95,13 @@ public class ParkingLotServiceImpl implements ParkingLotService {
         vehicleRepository.save(vehicle);
         parkingLotRepository.save(parkingLot);
 
-        BigDecimal cost = calculateParkingCost(parkingLot, log.getCheckInTime(), log.getCheckOutTime());
-        return new ResponseDto("Parking Log registered successfully. Total cost: " + cost);
+        ParkingCost cost = calculateParkingCost(parkingLot, log.getCheckInTime(), log.getCheckOutTime());
+        return CheckoutResponseDto.builder()
+                .message("Vehicle checked-out successfully!")
+                .durationInMinutes(cost.duration)
+                .costPerMinute(cost.costPerMinute)
+                .totalCost(cost.totalCost)
+                .build();
     }
 
     @Override
@@ -142,7 +126,7 @@ public class ParkingLotServiceImpl implements ParkingLotService {
     @Override
     public ParkingLotStatusDto getParkingLotStatus(String parkingLotId) {
         ParkingLot parkingLot = parkingLotRepository.findById(parkingLotId).orElseThrow(
-                () -> new RuntimeException("Parking Lot not found.")
+                () -> new EntityNotFoundException("Parking Lot not found.")
         );
         return mapper(parkingLot);
     }
@@ -151,7 +135,7 @@ public class ParkingLotServiceImpl implements ParkingLotService {
     @Transactional
     public PageDto<VehicleDto> getParkedVehicles(String parkingLotId, Pageable pageable) {
         ParkingLot parkingLot = parkingLotRepository.findById(parkingLotId).orElseThrow(
-                () -> new RuntimeException("Parking Lot not found.")
+                () -> new EntityNotFoundException("Parking Lot not found.")
         );
         Page<Vehicle> vehiclesPage = vehicleRepository.findByParkingLot_LotId(parkingLot.getLotId(), pageable);
         List<VehicleDto> vehicles = vehiclesPage.getContent()
@@ -166,6 +150,7 @@ public class ParkingLotServiceImpl implements ParkingLotService {
         return PageDto
                 .<VehicleDto>builder()
                 .content(vehicles)
+                .otherDetails(mapper(parkingLot))
                 .page(vehiclesPage.getPageable().getPageNumber())
                 .size(vehiclesPage.getPageable().getPageSize())
                 .totalElements(vehiclesPage.getTotalElements())
@@ -174,13 +159,17 @@ public class ParkingLotServiceImpl implements ParkingLotService {
 }
 
     @Override
-    public void autoCheckOut(ParkingLot parkingLot, Vehicle vehicle) {
+    @Transactional
+    public void autoCheckOut(ParkingLog parkingLog) {
+        ParkingLot parkingLot = parkingLog.getParkingLot();
+        Vehicle vehicle = parkingLog.getVehicle();
+        parkingLog.setCheckOutTime(Instant.now());
         Integer occupiedSpaces = Integer.max(parkingLot.getOccupiedSpaces() - 1, 0);
         parkingLot.setOccupiedSpaces(occupiedSpaces);
         vehicle.setParkingLot(null);
         parkingLotRepository.save(parkingLot);
         vehicleRepository.save(vehicle);
-        cancelAutoCheckOut(parkingLot.getLotId(), vehicle.getLicensePlate());
+        parkingLogRepository.save(parkingLog);
     }
 
     private ParkingLotStatusDto mapper(ParkingLot parkingLot) {
@@ -193,43 +182,11 @@ public class ParkingLotServiceImpl implements ParkingLotService {
                 .build();
     }
 
-    private void cancelAutoCheckOut(String parkingLotId, String vehicleLicensePlate) {
-        log.info("Cancel auto check out of vehicle: {} in parking lot: {}", vehicleLicensePlate, parkingLotId);
-        String key = parkingLotId + "-" + vehicleLicensePlate;
-        ScheduledFuture<?> scheduledAutoCheckOut = scheduledAutoCheckOuts.remove(key);
-        if (scheduledAutoCheckOut != null) {
-            scheduledAutoCheckOut.cancel(false);
-        }
-    }
-
-    @Transactional
-    private void autoCheckOut(String licensePlate) {
-        log.info("Checking out parking lot for licensePlate: {}", licensePlate);
-
-        Vehicle vehicle = vehicleRepository.findById(licensePlate).orElse(null);
-        if (vehicle != null && vehicle.getParkingLot() != null) {
-            ParkingLot parkingLot = vehicle.getParkingLot();
-            Integer occupiedSpaces = Integer.max(parkingLot.getOccupiedSpaces() - 1, 0);
-            parkingLot.setOccupiedSpaces(occupiedSpaces);
-            vehicle.setParkingLot(null);
-            vehicleRepository.save(vehicle);
-            parkingLotRepository.save(parkingLot);
-
-            ParkingLog parkingLog = parkingLogRepository
-                    .findByParkingLot_LotIdAndVehicle_LicensePlateAndCheckOutTimeIsNull(parkingLot.getLotId(), vehicle.getLicensePlate())
-                    .orElse(null);
-            if (parkingLog != null) {
-                parkingLog.setCheckOutTime(Instant.now());
-                parkingLogRepository.save(parkingLog);
-            }
-        }
-    }
-
-    private BigDecimal calculateParkingCost(ParkingLot parkingLot, Instant checkInTime, Instant checkOutTime) {
+    private ParkingCost calculateParkingCost(ParkingLot parkingLot, Instant checkInTime, Instant checkOutTime) {
         Duration duration = Duration.between(checkInTime, checkOutTime);
-        System.out.println(duration.toSeconds() + " seconds or " + duration.toMinutes() + " minutes");
-        System.out.println(parkingLot.getCostPerMinute().multiply(BigDecimal.valueOf(duration.toMinutes())));
-        return parkingLot.getCostPerMinute().multiply(BigDecimal.valueOf(duration.toSeconds() / 60));
+        BigDecimal durationInMinutes = BigDecimal.valueOf(duration.toSeconds() / 60);
+        BigDecimal totalCost = parkingLot.getCostPerMinute().multiply(durationInMinutes);
+        return new ParkingCost(parkingLot.getCostPerMinute(), durationInMinutes, totalCost);
     }
 
     public static ParkingLot ParkingLotDtoToParkingLot(ParkingLotRequestDto dto) {
@@ -240,5 +197,10 @@ public class ParkingLotServiceImpl implements ParkingLotService {
         parkingLot.setOccupiedSpaces(dto.getOccupiedSpaces());
         parkingLot.setCostPerMinute(dto.getCostPerMinute());
         return parkingLot;
+    }
+
+    private record ParkingCost(BigDecimal costPerMinute,
+                               BigDecimal duration,
+                               BigDecimal totalCost) {
     }
 }

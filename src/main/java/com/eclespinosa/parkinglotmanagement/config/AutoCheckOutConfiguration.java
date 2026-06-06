@@ -4,6 +4,7 @@ import com.eclespinosa.parkinglotmanagement.entity.ParkingLog;
 import com.eclespinosa.parkinglotmanagement.repository.ParkingLogRepository;
 import com.eclespinosa.parkinglotmanagement.service.ParkingLotService;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -16,28 +17,26 @@ import java.util.List;
 public class AutoCheckOutConfiguration {
     private final ParkingLogRepository logRepository;
     private final ParkingLotService parkingLotService;
+    private final Integer maxParkingTime;
 
     public AutoCheckOutConfiguration(ParkingLogRepository logRepository,
-                                     ParkingLotService parkingLotService) {
+                                     ParkingLotService parkingLotService,
+                                     @Value("${app.parking.max-time}") Integer maxParkingTime) {
         this.logRepository = logRepository;
         this.parkingLotService = parkingLotService;
+        this.maxParkingTime = maxParkingTime;
     }
 
-    @Scheduled(fixedRateString = "${scheduler.auto-checkout.fixed-rate:60000}")
+    @Scheduled(fixedRateString = "${app.scheduler.auto-checkout.time}")
     public void autoCheckout() {
-        Instant cutoff = Instant.now().minus(15, ChronoUnit.MINUTES);
+        log.debug("Auto checkout started, now: {}", Instant.now());
+        Instant cutoff = Instant.now().minus(maxParkingTime, ChronoUnit.SECONDS);
         List<ParkingLog> expiredLogs = logRepository
                 .findByCheckOutTimeIsNullAndCheckInTimeBefore(cutoff);
 
         if (expiredLogs.isEmpty()) return;
 
         log.info("Auto checkout triggered for {} vehicles(s)", expiredLogs.size());
-
-        expiredLogs.forEach(log ->
-                parkingLotService.autoCheckOut(
-                        log.getParkingLot(),
-                        log.getVehicle()
-                )
-        );
+        expiredLogs.forEach(parkingLotService::autoCheckOut);
     }
 }

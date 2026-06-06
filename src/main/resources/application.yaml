@@ -22,3 +22,8 @@ app:
   jwt:
     secret: "179cc8a5e486ba5f082f986a75a5d14ecced973f0dd689a95dca1ff1aaa878da"
     access-expiry: 900
+  parking:
+    max-time: 900
+  scheduler:
+    auto-checkout:
+      time: 60000

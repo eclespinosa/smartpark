@@ -8,6 +8,7 @@ import java.math.BigDecimal;
 @Data
 public class ParkingLotRequestDto {
     @NotBlank
+    @Size(min = 1, max = 50, message = "should not exceed 50 characters.")
     private String lotId;
 
     @NotBlank

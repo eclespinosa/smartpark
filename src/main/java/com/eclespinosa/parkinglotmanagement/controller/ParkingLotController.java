@@ -1,13 +1,17 @@
 package com.eclespinosa.parkinglotmanagement.controller;
 
 import com.eclespinosa.parkinglotmanagement.dto.*;
+import com.eclespinosa.parkinglotmanagement.dto.validationgroup.CheckInGroup;
+import com.eclespinosa.parkinglotmanagement.dto.validationgroup.CheckOutGroup;
 import com.eclespinosa.parkinglotmanagement.service.ParkingLotService;
+import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -22,20 +26,23 @@ public class ParkingLotController {
     }
 
     @PostMapping("")
-    public ResponseEntity<ResponseDto> registerParkingLot(@RequestBody ParkingLotRequestDto parkingLot) {
+    public ResponseEntity<ResponseDto> registerParkingLot(@Valid @RequestBody ParkingLotRequestDto parkingLot) {
         return ResponseEntity
                 .status(HttpStatus.CREATED)
                 .body(parkingLotService.registerParkingLot(parkingLot));
     }
 
     @PostMapping("/check-in")
-    public ResponseEntity<ResponseDto> checkInVehicle(@RequestBody CheckInRequestDto checkInRequestDto) {
-        return ResponseEntity.ok().body(parkingLotService.checkInVehicle(checkInRequestDto));
+    public ResponseEntity<ResponseDto> checkInVehicle(
+            @Validated(CheckInGroup.class) @RequestBody CheckInOutRequestDto checkInOutRequestDto) {
+        return ResponseEntity.ok()
+                .body(parkingLotService.checkInVehicle(checkInOutRequestDto));
     }
 
     @PostMapping("/check-out")
-    public ResponseEntity<ResponseDto> checkOutVehicle(@RequestBody CheckInRequestDto checkInRequestDto) {
-        return ResponseEntity.ok().body(parkingLotService.checkOutVehicle(checkInRequestDto));
+    public ResponseEntity<CheckoutResponseDto> checkOutVehicle(
+            @Validated(CheckOutGroup.class) @RequestBody CheckInOutRequestDto checkInOutRequestDto) {
+        return ResponseEntity.ok().body(parkingLotService.checkOutVehicle(checkInOutRequestDto));
     }
 
     @GetMapping("/status")
