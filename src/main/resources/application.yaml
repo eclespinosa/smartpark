@@ -9,13 +9,13 @@ spring:
   jpa:
     database-platform: org.hibernate.dialect.H2Dialect
     hibernate:
-      ddl-auto: update
+      ddl-auto: validate
     show-sql: true
   h2:
     console:
       enabled: true
   flyway:
-    enabled: false
+    enabled: true
     location: classpath:db/migration
 
 app:
