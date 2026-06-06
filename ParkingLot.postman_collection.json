@@ -1,6 +1,6 @@
 {
   "info": {
-    "_postman_id": "ae63e7de-545f-4f64-9507-7d9698a11d3e",
+    "_postman_id": "5fabe3bf-2a1b-43bd-9a24-e3e65ce47b17",
     "name": "ParkingLot",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
     "_exporter_id": "17250317"
@@ -221,7 +221,7 @@
         "header": [],
         "body": {
           "mode": "raw",
-          "raw": "{\n    \"licensePlate\": \"123-ABC\"\n}",
+          "raw": "{\n    \"licensePlate\": \"123-ABCD\"\n}",
           "options": {
             "raw": {
               "language": "json"
