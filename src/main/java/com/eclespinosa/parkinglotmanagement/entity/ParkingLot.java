@@ -4,11 +4,15 @@ import jakarta.persistence.*;
 import lombok.Data;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 @Data
 @Entity
 @Table(name = "parking_lots")
 public class ParkingLot {
+
+    @Version
+    private Long version;
 
     @Id
     @Column(name = "lot_id", unique = true, nullable = false, length = 50)
@@ -26,6 +30,9 @@ public class ParkingLot {
     @Column(name = "cost_per_minute", nullable = false)
     private BigDecimal costPerMinute;
 
+    @OneToMany(mappedBy = "parkingLot")
+    private List<Vehicle> parkedVehicles;
+
     @PrePersist
     public void prePersist() {
         if (capacity == null) {
@@ -37,7 +44,7 @@ public class ParkingLot {
         if (costPerMinute == null) {
             costPerMinute = BigDecimal.ZERO;
         }
-        if (capacity > occupiedSpaces) {
+        if (occupiedSpaces > capacity) {
             throw new IllegalStateException("Capacity exceeded");
         }
     }

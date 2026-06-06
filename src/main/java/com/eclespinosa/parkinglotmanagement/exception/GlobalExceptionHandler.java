@@ -25,6 +25,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponseDto> handleException(Exception e, HttpServletRequest request) {
+        e.printStackTrace();
         var response = populateErrorResponseDto(e.getMessage(), HttpStatus.INTERNAL_SERVER_ERROR, request.getRequestURI());
         return ResponseEntity
                 .status(HttpStatus.INTERNAL_SERVER_ERROR)
@@ -33,6 +34,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(RuntimeException.class)
     public ResponseEntity<ErrorResponseDto> handleRuntimeException(Exception e, HttpServletRequest request) {
+        e.printStackTrace();
         var response = populateErrorResponseDto(e.getMessage(),
                 HttpStatus.INTERNAL_SERVER_ERROR,
                 request.getRequestURI());
@@ -58,6 +60,16 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 request.getRequestURI());
         return ResponseEntity
                 .status(HttpStatus.BAD_REQUEST)
+                .body(response);
+    }
+
+    @ExceptionHandler(LotIdAlreadyExistsException.class)
+    public ResponseEntity<ErrorResponseDto> handleLotIdAlreadyExistsException(LotIdAlreadyExistsException e, HttpServletRequest request) {
+        var response = populateErrorResponseDto(e.getMessage(),
+                HttpStatus.CONFLICT,
+                request.getRequestURI());
+        return ResponseEntity
+                .status(HttpStatus.CONFLICT)
                 .body(response);
     }
 }
